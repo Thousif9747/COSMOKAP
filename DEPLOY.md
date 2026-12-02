@@ -47,20 +47,15 @@ If an old `SUPABASE_DATABASE_URL` variable exists, remove it.
 ## 3. Build behaviour
 
 - **backend**: `npm install`, then `npm run vercel:build` (generates the Linux
-  Prisma client for Neon from `prisma/schema.postgresql.prisma`).
+  Prisma client from `prisma/schema.postgresql.prisma` and runs `prisma db push`
+  against `DATABASE_URL`, creating the tables in Neon on the first deploy).
 - **frontend**: `npm install`, then `npm run build` → `frontend/dist`.
 
-## 4. Create tables on Neon (only if the database is empty)
+## 4. Tables
 
-On your PC, in `backend/`, set `DATABASE_URL` to the Neon pooled URL in
-`backend/.env`, then run:
-
-```bash
-npm.cmd install
-npm.cmd run postgres:setup
-```
-
-Skip this if your Neon database already has the tables (yours already has data).
+The backend build runs `prisma db push`, so the tables are created automatically
+during deployment. If you prefer doing it manually, set `DATABASE_URL` in
+`backend/.env` and run `npm.cmd run postgres:setup` locally.
 
 ## 5. Deploy and seed
 

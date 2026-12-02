@@ -15,7 +15,7 @@
     "postgres:generate": "prisma generate --schema prisma/schema.postgresql.prisma",
     "postgres:push": "prisma db push --skip-generate --schema prisma/schema.postgresql.prisma",
     "postgres:setup": "npm run postgres:push && npm run seed",
-    "vercel:build": "npm run postgres:generate"
+    "vercel:build": "npm run postgres:generate && npm run postgres:push"
   },
   "dependencies": {
     "@prisma/client": "^5.18.0",
