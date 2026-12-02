@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  // TEMP-DEMO: sqlite so the backend runs without Postgres.
+  // Revert to "postgresql" for production (see schema.prisma.pg-note below).
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model AdminUser {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         String   @default("doctor") // 'doctor' | 'super_admin'
+  createdAt    DateTime @default(now())
+}
+
+model ConsentText {
+  id        String   @id @default(uuid())
+  version   Int      @default(1)
+  content   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model ConsentResponse {
+  id              String   @id @default(uuid())
+  sessionId       String   @unique
+  participantName String?
+  participantAge  String?
+  contact         String?
+  consentTextId   String
+  agreedAt        DateTime @default(now())
+  ipHash          String?
+  completed       Boolean  @default(false)
+  completedAt     DateTime?
+}
+
+model Question {
+  id           String   @id @default(uuid())
+  sectionLabel String   @default("General")
+  orderIndex   Int
+  questionText String
+  questionType String   @default("single_choice") // single_choice | multi_select | likert | yesno | text
+  // TEMP-DEMO(sqlite): Json unsupported by sqlite connector → stored as JSON string.
+  // Revert to Json when switching provider back to postgresql.
+  options      String?
+  isRequired   Boolean  @default(true)
+  isActive     Boolean  @default(true)
+  setVersion   Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Answer {
+  id         String   @id @default(uuid())
+  sessionId  String
+  questionId String
+  // TEMP-DEMO(sqlite): see options above — JSON string here too.
+  answerValue String
+  answeredAt DateTime @default(now())
+
+  @@unique([sessionId, questionId])
+}
