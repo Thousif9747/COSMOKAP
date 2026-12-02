@@ -189,6 +189,8 @@ app.post('/api/bootstrap', bootstrapLimiter, async (req, res) => {
     return res.status(404).json({ error: 'Not found' });
   }
   try {
+    const { ensureTables } = require('../prisma/setup-tables');
+    await ensureTables(prisma);
     const { seedDatabase } = require('../prisma/seed');
     const info = await seedDatabase();
     res.json({ ok: true, ...info });

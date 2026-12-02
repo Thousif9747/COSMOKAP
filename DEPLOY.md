@@ -47,15 +47,15 @@ If an old `SUPABASE_DATABASE_URL` variable exists, remove it.
 ## 3. Build behaviour
 
 - **backend**: `npm install`, then `npm run vercel:build` (generates the Linux
-  Prisma client from `prisma/schema.postgresql.prisma` and runs `prisma db push`
-  against `DATABASE_URL`, creating the tables in Neon on the first deploy).
+  Prisma client from `prisma/schema.postgresql.prisma`). No database access is
+  needed at build time.
 - **frontend**: `npm install`, then `npm run build` → `frontend/dist`.
 
 ## 4. Tables
 
-The backend build runs `prisma db push`, so the tables are created automatically
-during deployment. If you prefer doing it manually, set `DATABASE_URL` in
-`backend/.env` and run `npm.cmd run postgres:setup` locally.
+The bootstrap endpoint creates the tables if they don't exist, so a fresh Neon
+database works without any local setup. If you prefer doing it manually, set
+`DATABASE_URL` in `backend/.env` and run `npm.cmd run postgres:setup` locally.
 
 ## 5. Deploy and seed
 
