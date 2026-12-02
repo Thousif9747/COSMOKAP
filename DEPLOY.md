@@ -1,98 +1,100 @@
-# Deploy to Vercel + Neon (live, works on mobile)
+# Deploy to Vercel Services + Neon (live, works on mobile)
 
-## 1. Vercel project settings
+## Architecture
 
-Import the repo, then set **Root Directory** to the folder that contains
-`frontend/`, `backend/`, `vercel.json` and `api/` (the inner `doctor app` folder).
+This repo deploys as **one Vercel project with two services**:
 
-`vercel.json` already provides the build/install commands, output directory,
-SPA fallback and the `/api/*` rewrite. No extra config is needed.
+| Service | Root | Public path | Notes |
+| --- | --- | --- | --- |
+| `frontend` | `frontend/` | `/` (catch-all) | Vite SPA. Deep links (`/admin/login`, `/survey`) fall back to `index.html`. |
+| `backend` | `backend/` | `/api/*` | Express API. Receives the original `/api/...` path, so its routes are unchanged. |
 
-## 2. Environment variables (Vercel → Project → Settings → Environment Variables)
+`vercel.json` contains the top-level rewrites that expose both services. The
+frontend declares a `service` binding to `backend` as `BACKEND_URL`, used by
+`vercel dev` for the local `/api` proxy. In production the browser uses the
+public `/api/*` route; no hardcoded hostname is involved.
 
-Add these for **Production** (and Preview if you want it there too):
+## 1. Vercel import
+
+- Import `Thousif9747/COSMOKAP` into a Vercel project.
+- Keep **Root Directory** as the repository root (`./`). Vercel will detect the
+  `services` config in `vercel.json`.
+- Do **not** import `frontend/` or `backend/` as separate projects.
+
+## 2. Environment variables (shared by both services)
+
+Vercel → Project → Settings → Environment Variables → add for Production:
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | Your Neon **pooled** connection string, e.g. `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/db?sslmode=require&connection_limit=1` |
+| `DATABASE_URL` | Neon **pooled** URL, e.g. `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/db?sslmode=require&connection_limit=1` |
 | `JWT_SECRET` | Random string of **at least 32 characters** |
-| `SEED_DOCTOR_EMAIL` | Doctor login email, e.g. `doctor@clinic.com` |
-| `SEED_DOCTOR_PASSWORD` | Doctor password (8+ chars, 12+ recommended) |
-| `SEED_ADMIN_EMAIL` | Admin login email, e.g. `admin@clinic.com` — must differ from doctor email |
-| `SEED_ADMIN_PASSWORD` | Admin password (8+ chars, 12+ recommended) |
-| `SEED_EXTRA_EMAIL` | `Dermat@119` — extra super-admin login |
-| `SEED_EXTRA_PASSWORD` | `manju@116` — change this after the first deploy if you want |
 | `BOOTSTRAP_SECRET` | Another random string (used once to seed the live DB) |
-| `REQUIRE_IDENTITY` | `false` (or `true` to require name on consent) |
+| `SEED_DOCTOR_EMAIL` | Doctor login email |
+| `SEED_DOCTOR_PASSWORD` | Doctor password (8+ chars) |
+| `SEED_ADMIN_EMAIL` | Admin login email (must differ from doctor email) |
+| `SEED_ADMIN_PASSWORD` | Admin password (8+ chars) |
+| `SEED_EXTRA_EMAIL` | `Dermat@119` — extra super-admin login |
+| `SEED_EXTRA_PASSWORD` | `manju@116` — change after first deploy if desired |
+| `REQUIRE_IDENTITY` | `false` (or `true` to require a name on consent) |
 
-`VITE_API_URL` is intentionally **not** needed: the frontend and API share one
-Vercel domain and the rewrite in `vercel.json` routes `/api/*` to the function.
+`VITE_API_URL` is **not** needed: the frontend calls `/api/*` on its own domain
+and Vercel routes that to the backend service. Do not set `BACKEND_URL` yourself
+— Vercel injects it from the binding.
 
-> If you still have a `SUPABASE_DATABASE_URL` variable set on Vercel, remove it.
-> Otherwise the app will keep using the old Supabase database.
+If an old `SUPABASE_DATABASE_URL` variable exists, remove it.
 
-## 3. Create the tables on Neon
+## 3. Build behaviour
 
-Do this **once**, from your local machine (needs Node + npm installed):
+- **backend**: `npm install`, then `npm run vercel:build` (generates the Linux
+  Prisma client for Neon from `prisma/schema.postgresql.prisma`).
+- **frontend**: `npm install`, then `npm run build` → `frontend/dist`.
+
+## 4. Create tables on Neon (only if the database is empty)
+
+On your PC, in `backend/`, set `DATABASE_URL` to the Neon pooled URL in
+`backend/.env`, then run:
 
 ```bash
-cd backend
-# put the Neon pooled URL in backend/.env as DATABASE_URL first
-npm install
-npm run postgres:setup     # db push + seed doctor/admin/consent/questions
+npm.cmd install
+npm.cmd run postgres:setup
 ```
 
-If you cannot run that locally, skip to step 4 — the bootstrap endpoint seeds
-the accounts, assuming the tables already exist in your Neon database.
+Skip this if your Neon database already has the tables (yours already has data).
 
-## 4. Seed logins on the live site (once)
+## 5. Deploy and seed
 
-After the first deploy, call the bootstrap endpoint with the secret you set:
+Deploy/Redeploy in Vercel. After it is ready, seed logins once:
 
 ```bash
 curl -X POST https://YOUR-APP.vercel.app/api/bootstrap \
   -H "x-bootstrap-secret: YOUR_BOOTSTRAP_SECRET"
 ```
 
-It creates/updates the doctor and admin accounts from the `SEED_*` variables and
-adds the consent text + questions if they are missing. It returns
-`{"ok":true,...}`. The endpoint is disabled unless `BOOTSTRAP_SECRET` is set,
-and is rate limited. You can safely call it again after changing passwords.
+Returns `{"ok":true,...}`. The endpoint is disabled unless `BOOTSTRAP_SECRET`
+is set and is rate limited. Re-run it after changing any `SEED_*` password.
 
-## 5. Log in
-
-Open `https://YOUR-APP.vercel.app/admin/login`.
-
-- Use the full `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`, or just the part
-  before `@` as the username (e.g. `admin`).
-- `admin` and `Dermat@119` are super admins (full panel + question editor);
-  `doctor` gets the doctor dashboard.
-- You can log in with the full email or just the username before `@`
-  (e.g. `Dermat`).
-
-## 6. Verify
+## 6. Log in / verify
 
 - `GET /api/health` → `{"ok":true}`
 - `GET /api/ready` → `{"ok":true}` (Neon reachable)
 - `GET /api/questions/active` → question list
-- Deep links like `/admin/login` and `/survey` reload correctly on mobile.
+- `https://YOUR-APP.vercel.app/admin/login` → `Dermat@119` / `manju@116`
 
-## Local development with Neon
+The username can be the full email or just the part before `@` (e.g. `Dermat`).
+`Dermat@119` and `admin` are super admins; `doctor` gets the doctor dashboard.
 
-In `backend/.env`:
+## Local development
 
-```
-DATABASE_URL="postgresql://...pooler...?sslmode=require&connection_limit=1"
-JWT_SECRET="a-long-random-secret-with-at-least-32-characters"
-```
-
-Remove/comment `SUPABASE_DATABASE_URL`. Then run `npm run postgres:setup`
-once and `npm run dev`. Frontend: `cd frontend && npm run dev` (port 5173,
-proxies `/api` to 4000).
+- **Simple local dev:** `cd backend && npm run dev` (port 4000) and
+  `cd frontend && npm run dev` (port 5173, proxies `/api` to `http://localhost:4000`).
+- **Services mode locally:** run `vercel dev` (or `vercel dev --local`) at the
+  repo root. It starts both services and injects `BACKEND_URL` automatically;
+  the Vite proxy uses it instead of localhost.
 
 ## Notes
 
-- The SQLite `backend/prisma/dev.db` is only for offline local demos.
-- Prisma clients are generated during the Vercel build for Linux; don't commit
-  `backend/generated/` (it is gitignored).
-- All login data is read from your own Neon DB; no credentials are hard-coded.
+- SQLite `backend/prisma/dev.db` is only for offline local demos.
+- `backend/generated/` and `frontend/dist` are gitignored and rebuilt by Vercel.
+- The root `Dockerfile` and `docker-compose.yml` remain for container hosting;
+  they are not used by the Vercel services deployment.

@@ -1,3 +1,5 @@
+// Relative /api paths are routed to the backend service by the Vercel rewrite.
+// VITE_API_URL is only needed if the API is hosted on a separate origin.
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export function apiUrl(path) {
